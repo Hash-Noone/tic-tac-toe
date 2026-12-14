@@ -37,6 +37,17 @@ export function loadPlayers(raw: string | null, legacy: string | null, createId 
 export function initialPlayState(players: Players, coach: boolean, roundId: string): PlayState {
   return { ...players, game: initialState(players.players.find(p => p.id === players.activeId)!.scores, coach), roundId, moves: [] };
 }
+// Guest events are never acknowledged by the server, so their IDs are a durable
+// deduplication ledger for rounds completed in a still-open pre-update tab.
+export function mergeLegacyGuests(current: Players, previous: Players): Players {
+  return { ...current, players: current.players.map(player => {
+    if (!player.guest) return player;
+    const old = previous.players.find(p => p.guest && p.id === player.id && p.token === player.token);
+    const known = new Set(player.pending.map(event => event.id));
+    const missing = old?.pending.filter(event => event.game !== 'four-in-a-row' && !known.has(event.id)) ?? [];
+    return missing.length ? { ...player, scores: missing.reduce(applyScoreEvent, player.scores), pending: [...player.pending, ...missing] } : player;
+  }) };
+}
 export function playersForStorage(current: Players, stored: string | null): Players {
   if (!stored) return current;
   try {

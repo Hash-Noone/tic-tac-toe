@@ -5,7 +5,7 @@ import '@devin/ds-kit/styles.css';
 import './style.css';
 import { chooseMove, LEVELS, other, outcome, SQUARE_NAMES } from './game.ts';
 import type { Action, Difficulty, Mark, MoveAnalysis, ReplyAnalysis, Scores } from './game.ts';
-import { initialPlayState, loadPlayers, PLAYERS_KEY, LEGACY_PLAYERS_KEY, playersForStorage, playReducer } from './players.ts';
+import { initialPlayState, loadPlayers, mergeLegacyGuests, PLAYERS_KEY, LEGACY_PLAYERS_KEY, playersForStorage, playReducer } from './players.ts';
 import { newId, playerName } from './records.ts';
 import { api, Leaderboard } from './leaderboard.tsx';
 import { FourGame } from './four-game.tsx';
@@ -20,7 +20,11 @@ const details: Record<Difficulty, { label: string; hint: string; title: string; 
 const STORAGE_KEY = 'tic-tac-toe:scores:v1';
 const COACH_KEY = 'tic-tac-toe:coach:v1';
 function readPlayers() {
-  try { return loadPlayers(localStorage.getItem(PLAYERS_KEY) ?? localStorage.getItem(LEGACY_PLAYERS_KEY), localStorage.getItem(STORAGE_KEY)); }
+  try {
+    const raw = localStorage.getItem(PLAYERS_KEY), previous = localStorage.getItem(LEGACY_PLAYERS_KEY);
+    const players = loadPlayers(raw ?? previous, localStorage.getItem(STORAGE_KEY));
+    return raw && previous ? mergeLegacyGuests(players, loadPlayers(previous, null)) : players;
+  }
   catch { return loadPlayers(null, null); }
 }
 function readCoachEnabled() {
