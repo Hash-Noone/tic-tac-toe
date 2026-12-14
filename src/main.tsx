@@ -179,7 +179,7 @@ function App() {
     </main>
     <Leaderboard activeId={play.activeId} refresh={refresh} />
     <aside className="insight" aria-live="polite"><span className="insight-icon" aria-hidden="true">↳</span><div><strong>{currentLevel.title}</strong><p>{currentLevel.description}</p></div><span className="insight-label">A LITTLE STRATEGY</span></aside>
-    <footer><span>A little less scrolling. A little more strategy.</span><a href="https://app.devin.ai/sessions/cb3198e0530e4486b3bbce645c27d0b8" target="_blank" rel="noreferrer">Request changes <span aria-hidden="true">↗</span></a></footer>
+    <footer><span>A little less scrolling. A little more strategy.</span></footer>
   </div></TooltipProvider>;
 }
 
