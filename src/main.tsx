@@ -32,14 +32,14 @@ function Symbol({ mark, className = '' }: { mark: Mark; className?: string }) {
   </svg>;
 }
 function Arrow() { return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>; }
-function MoveCoach({ analysis, reply, enabled, onToggle, className }: { analysis: MoveAnalysis | null; reply: ReplyAnalysis | null; enabled: boolean; onToggle: () => void; className: string }) {
+function MoveCoach({ analysis, reply, enabled, onToggle, className, result }: { analysis: MoveAnalysis | null; reply: ReplyAnalysis | null; enabled: boolean; onToggle: () => void; className: string; result: string | null }) {
   const alternative = analysis && !analysis.bestMoves.includes(analysis.index);
   const projection = reply?.projection ?? analysis?.projection;
   const position = projection === 'Forced win' ? 'win' : projection === 'Forced loss' ? 'loss' : 'draw';
-  const positionLabel = !projection ? 'Make a move for analysis' : projection === 'Forced win' ? 'You can force a win' : projection === 'Forced loss' ? 'AI can force a win' : 'Draw with perfect play';
+  const positionLabel = result ?? (!projection ? 'Make a move for analysis' : projection === 'Forced win' ? 'You can force a win' : projection === 'Forced loss' ? 'AI can force a win' : 'Draw with perfect play');
   return <aside className={`move-coach ${className} ${analysis ? `grade-${analysis.grade}` : ''}`} aria-label="AI move coach">
     <div className="coach-heading"><svg className="coach-avatar" width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="4" y="7" width="24" height="21" rx="8" /><path d="M16 7V3m-3 0h6M11 22q5 4 10 0" /><circle cx="11" cy="15" r="1.5" /><circle cx="21" cy="15" r="1.5" /></svg><strong>AI move coach</strong><button className={`coach-switch ${enabled ? 'is-on' : ''}`} role="switch" aria-checked={enabled} aria-label="AI move coach" onClick={onToggle}><span aria-hidden="true" />{enabled ? 'On' : 'Off'}</button></div>
-    {enabled && <div className="coach-evaluation" aria-label={`Perfect-play position: ${positionLabel}`}><div className={`evaluation-track position-${position}`} aria-hidden="true"><span /></div><span>{positionLabel}</span></div>}
+    {enabled && <div className="coach-evaluation" aria-label={`${result ? 'Round result' : 'Perfect-play position'}: ${positionLabel}`}><div className={`evaluation-track position-${position}`} aria-hidden="true"><span /></div><span>{positionLabel}</span></div>}
     <div className="coach-feedback" role="status" aria-live="polite" aria-atomic="true" tabIndex={0} aria-label="Move explanations">
       <div className="coach-bubble">
       {!enabled ? <><h3>Play your way.</h3><p>Coaching is off. Your AI opponent keeps playing. Turn me on whenever you’d like a second opinion.</p></> : analysis ? <>
@@ -71,6 +71,7 @@ function App() {
   const { board, human, turn, difficulty, scores, lastMove, analysis, reply, coachEnabled } = state;
   const toggleCoach = () => dispatch({ type: 'toggle-coach', enabled: !coachEnabled });
   const { winner, line } = outcome(board);
+  const coachResult = winner ? winner === 'draw' ? 'Draw' : winner === human ? 'You won' : 'AI won' : null;
   const thinking = !winner && turn !== human;
   const isEmpty = board.every(cell => cell === null);
   const computer = other(human);
@@ -146,13 +147,13 @@ function App() {
           <p>X goes first.<br /><span>{human === 'X' ? 'That’s you.' : 'The AI starts.'}</span></p>
         </div></fieldset>
         <p className="settings-note">Changing a setting starts a new round.</p>
-        <MoveCoach analysis={analysis} reply={reply} enabled={coachEnabled} onToggle={toggleCoach} className="coach-desktop" />
+        <MoveCoach analysis={analysis} reply={reply} enabled={coachEnabled} onToggle={toggleCoach} className="coach-desktop" result={coachResult} />
       </section>
       <section className="play-area" aria-label="Play tic-tac-toe">
         <div className="game-card">
           <div className="game-topline"><span>YOU <Symbol mark={human} /></span><span className="versus">VS</span><span><Symbol mark={computer} /> AI · {currentLevel.label.toUpperCase()}</span></div>
           <div className="game-status" role="status" aria-live="polite" aria-atomic="true"><h2>{status}{thinking && <span className="thinking-dots" aria-hidden="true">…</span>}</h2><p>{substatus}</p></div>
-          <MoveCoach analysis={analysis} reply={reply} enabled={coachEnabled} onToggle={toggleCoach} className="coach-mobile" />
+          <MoveCoach analysis={analysis} reply={reply} enabled={coachEnabled} onToggle={toggleCoach} className="coach-mobile" result={coachResult} />
           <div className={`board ${winner ? 'finished' : ''}`} role="group" aria-label="Tic-tac-toe board" aria-busy={thinking}>
             {board.map((cell, index) => <button key={index} className={`square ${cell ? 'occupied' : 'empty'} ${line.includes(index) ? 'winning' : ''} ${lastMove === index ? 'last-move' : ''}`} aria-label={`Row ${Math.floor(index / 3) + 1}, column ${index % 3 + 1}: ${cell || 'empty'}`} disabled={!!cell || !!winner || thinking} onClick={() => dispatch({ type: 'move', index, player: human })}>
               {cell ? <Symbol mark={cell} /> : <Symbol mark={human} className="ghost-mark" />}
