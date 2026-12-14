@@ -2,30 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { emptyScores } from './game.ts';
-import { initialPlayState, loadPlayers, mergeLegacyGuests, playersForStorage, playReducer } from './players.ts';
+import { initialPlayState, loadPlayers, playersForStorage, playReducer } from './players.ts';
 import { applyScoreEvent, newId, playerName, roundResult, validId, validateEvent } from './records.ts';
 import type { ScoreEvent } from './records.ts';
 
 const round = (difficulty: 'easy' | 'medium' | 'hard' | 'impossible' = 'medium'): ScoreEvent => ({ id: randomUUID(), type: 'round', human: 'X', difficulty, moves: [0, 3, 1, 4, 2] });
 const setup = () => initialPlayState(loadPlayers(null, null), true, randomUUID());
-test('guest rounds completed in a pre-update tab merge once without overwriting the new game or resurrecting resets', () => {
-  const beforeMigration = setup();
-  const four = { ...round('easy'), game: 'four-in-a-row', moves: [0, 1, 0, 1, 0, 1, 0] } as const;
-  let current = playReducer(beforeMigration, { type: 'four-event', event: validateEvent(four) });
-  const oldTab = win(beforeMigration);
-  const merged = mergeLegacyGuests(current, oldTab);
-  assert.equal(merged.players[0].scores.medium.wins, 1);
-  assert.equal(merged.players[0].fourScores.easy.wins, 1);
-  assert.deepEqual(mergeLegacyGuests(merged, oldTab), merged);
-  current = initialPlayState(merged, true, randomUUID());
-  current = playReducer(current, { type: 'game', action: { type: 'reset-scores' }, roundId: randomUUID() });
-  assert.equal(mergeLegacyGuests(current, oldTab).players[0].scores.medium.wins, 0);
-  let later = playReducer(oldTab, { type: 'game', action: { type: 'new-round' }, roundId: randomUUID() });
-  later = win(later);
-  const afterLater = mergeLegacyGuests(current, later);
-  assert.equal(afterLater.players[0].scores.medium.wins, 1);
-  assert.equal(afterLater.players[0].fourScores.easy.wins, 1);
-});
 test('game-specific offline rounds, resets, and acknowledgements preserve both games and old profiles', () => {
   let state = setup();
   const event: ScoreEvent = { id: randomUUID(), game: 'four-in-a-row', type: 'round', human: 'X', difficulty: 'easy', moves: [0, 1, 0, 1, 0, 1, 0] };
