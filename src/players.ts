@@ -18,7 +18,7 @@ export function loadPlayers(raw: string | null, legacy: string | null, createId 
     const value = JSON.parse(raw || 'null');
     if (!value || !Array.isArray(value.players)) throw new Error('Missing players');
     const ids = new Set<string>();
-    const players: Player[] = value.players.slice(0, 50).map((p: Player) => {
+    const players: Player[] = value.players.map((p: Player) => {
       if (!validId(p.id) || !validId(p.token) || ids.has(p.id)) throw new Error('Invalid player');
       ids.add(p.id);
       return { id: p.id, token: p.token, name: playerName(p.name), guest: p.guest === true, scores: loadScores(JSON.stringify(p.scores)), pending: Array.isArray(p.pending) ? p.pending.map(validateEvent) : [] };

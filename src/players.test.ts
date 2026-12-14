@@ -81,3 +81,11 @@ test('a stale tab preserves profiles and queued rounds added by another tab', ()
   assert.equal(reloaded.players.length, newer.players.length);
   assert.equal(playersForStorage(older, '{bad'), older);
 });
+test('all saved profiles survive beyond fifty players', () => {
+  let state = setup();
+  for (let index = 0; index < 51; index++) state = add(state, `Player ${index}`);
+  state = win(state);
+  const loaded = loadPlayers(JSON.stringify(state), null);
+  assert.equal(loaded.activeId, state.activeId);
+  assert.deepEqual(loaded.players, state.players);
+});
