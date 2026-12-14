@@ -83,6 +83,8 @@ Existing clients and events default to tic-tac-toe. Four in a Row score events a
 
 Browser profiles migrate from `tic-tac-toe:players:v1` to `tic-tac-toe:players:v2` on first updated load, preserving identity, old scores, and pending events. Missing Four in a Row scores default to zero. The separate schema key prevents old, still-running tabs from overwriting the new game's saved data. Reload pre-update tabs to see the new game and theme controls.
 
+This is a one-time snapshot migration: reload **all** pre-update tabs before continuing to play. Later guest rounds or resets made in an old tab remain in the untouched v1 data and are not replayed into v2, because those old events have no timestamps to order them safely against new-tab resets. Named-player totals continue to reconcile with the server. Same-version concurrent guest tabs retain the original whole-profile-save limitation; play one guest tab at a time.
+
 Without `DATABASE_URL`, the server atomically stores scores in `data/leaderboard.json`; override the path with `DATA_FILE`. Keep this file on persistent storage for any deployment without PostgreSQL. Render’s ordinary filesystem is ephemeral, so PostgreSQL is the deployed persistence layer. Free Render PostgreSQL databases expire after 30 days; upgrade or migrate before expiry to retain the shared rankings. Do not commit database URLs or player data.
 
 These are casual leaderboards, not cheat-proof competitions: complete legal histories are verified, but gameplay runs in the client and does not prove the identity of a player or that a human played their moves.
