@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { emptyScores } from './game.ts';
-import { initialPlayState, loadPlayers, playReducer } from './players.ts';
+import { initialPlayState, loadPlayers, playersForStorage, playReducer } from './players.ts';
 import { applyScoreEvent, playerName, roundResult, validateEvent } from './records.ts';
 import type { ScoreEvent } from './records.ts';
 
@@ -69,4 +69,15 @@ test('score events require legal completed rounds and names are bounded and norm
   assert.equal(playerName('  Ada   Lovelace  '), 'Ada Lovelace');
   assert.throws(() => playerName('  '));
   assert.throws(() => playerName('x'.repeat(25)));
+});
+test('a stale tab preserves profiles and queued rounds added by another tab', () => {
+  const older = add(setup(), 'Ada');
+  const newer = win(add(older, 'Lin'));
+  const lin = newer.players.find(player => player.id === newer.activeId)!;
+  const saved = playersForStorage(older, JSON.stringify(newer));
+  const reloaded = loadPlayers(JSON.stringify(saved), null);
+  assert.equal(reloaded.activeId, older.activeId);
+  assert.deepEqual(reloaded.players.find(player => player.id === lin.id), lin);
+  assert.equal(reloaded.players.length, newer.players.length);
+  assert.equal(playersForStorage(older, '{bad'), older);
 });

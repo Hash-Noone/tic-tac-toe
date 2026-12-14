@@ -33,6 +33,15 @@ export function loadPlayers(raw: string | null, legacy: string | null, createId 
 export function initialPlayState(players: Players, coach: boolean, roundId: string): PlayState {
   return { ...players, game: initialState(players.players.find(p => p.id === players.activeId)!.scores, coach), roundId, moves: [] };
 }
+export function playersForStorage(current: Players, stored: string | null): Players {
+  if (!stored) return current;
+  try {
+    const saved = JSON.parse(stored) as Players;
+    if (!Array.isArray(saved?.players)) return current;
+    const known = new Set(current.players.map(player => player.id));
+    return { activeId: current.activeId, players: [...current.players, ...saved.players.filter(player => validId(player?.id) && !known.has(player.id))] };
+  } catch { return current; }
+}
 function switchTo(state: PlayState, player: Player, roundId: string): PlayState {
   return { ...state, activeId: player.id, roundId, moves: [], game: { ...state.game, scores: player.scores, board: Array(9).fill(null), turn: 'X', lastMove: null, analysis: null, reply: null } };
 }

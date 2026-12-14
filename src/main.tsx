@@ -5,7 +5,7 @@ import '@devin/ds-kit/styles.css';
 import './style.css';
 import { chooseMove, LEVELS, other, outcome, SQUARE_NAMES } from './game.ts';
 import type { Action, Difficulty, Mark, MoveAnalysis, ReplyAnalysis, Scores } from './game.ts';
-import { initialPlayState, loadPlayers, PLAYERS_KEY, playReducer } from './players.ts';
+import { initialPlayState, loadPlayers, PLAYERS_KEY, playersForStorage, playReducer } from './players.ts';
 import { playerName } from './records.ts';
 import { api, Leaderboard } from './leaderboard.tsx';
 
@@ -81,7 +81,7 @@ function App() {
   const substatus = winner ? 'A new board, a fresh chance.' : thinking ? 'Finding its next move…' : isEmpty ? `${human === 'X' ? 'You go first' : 'Your turn'}. Pick any open square.` : 'Make your next move count.';
 
   useEffect(() => {
-    try { localStorage.setItem(PLAYERS_KEY, JSON.stringify({ activeId: play.activeId, players: play.players })); setStorageError(false); } catch { setStorageError(true); }
+    try { localStorage.setItem(PLAYERS_KEY, JSON.stringify(playersForStorage(play, localStorage.getItem(PLAYERS_KEY)))); setStorageError(false); } catch { setStorageError(true); }
   }, [play.activeId, play.players]);
   const syncKey = play.players.filter(player => !player.guest).map(player => `${player.id}:${player.pending.map(event => event.id).join(',')}`).join('|');
   useEffect(() => {
