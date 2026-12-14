@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@devin/ds-kit": "file:vendor/devin-ds-kit.tgz",
+    "connect-four-ai-wasm": "1.0.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "pg": "^8.23.1",

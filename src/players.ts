@@ -3,8 +3,10 @@ import type { Action, GameState, Scores } from './game.ts';
 import { applyScoreEvent, newId, playerName, validId, validateEvent } from './records.ts';
 import type { ScoreEvent } from './records.ts';
 
-export const PLAYERS_KEY = 'tic-tac-toe:players:v1';
-export type Player = { id: string; token: string; name: string; guest: boolean; scores: Scores; pending: ScoreEvent[] };
+// Isolate the expanded schema from pre-update tabs that only understand one game.
+export const PLAYERS_KEY = 'tic-tac-toe:players:v2';
+export const LEGACY_PLAYERS_KEY = 'tic-tac-toe:players:v1';
+export type Player = { id: string; token: string; name: string; guest: boolean; scores: Scores; fourScores: Scores; pending: ScoreEvent[] };
 export type Players = { activeId: string; players: Player[] };
 export type PlayState = Players & { game: GameState; roundId: string; moves: number[] };
 export type PlayAction =
@@ -12,7 +14,8 @@ export type PlayAction =
   | { type: 'switch'; id: string; roundId: string }
   | { type: 'add'; name: string; id: string; token: string; roundId: string }
   | { type: 'rename'; id: string; name: string }
-  | { type: 'synced'; id: string; scores: Scores; acknowledged: string[] };
+  | { type: 'four-event'; event: ScoreEvent }
+  | { type: 'synced'; id: string; scores: Scores; fourScores?: Scores; acknowledged: string[] };
 
 export function loadPlayers(raw: string | null, legacy: string | null, createId = newId): Players {
   try {
@@ -22,13 +25,13 @@ export function loadPlayers(raw: string | null, legacy: string | null, createId 
     const players: Player[] = value.players.map((p: Player) => {
       if (!validId(p.id) || !validId(p.token) || ids.has(p.id)) throw new Error('Invalid player');
       ids.add(p.id);
-      return { id: p.id, token: p.token, name: playerName(p.name), guest: p.guest === true, scores: loadScores(JSON.stringify(p.scores)), pending: Array.isArray(p.pending) ? p.pending.map(validateEvent) : [] };
+      return { id: p.id, token: p.token, name: playerName(p.name), guest: p.guest === true, scores: loadScores(JSON.stringify(p.scores)), fourScores: loadScores(JSON.stringify(p.fourScores)), pending: Array.isArray(p.pending) ? p.pending.map(validateEvent) : [] };
     });
     if (!players.length) throw new Error('No players');
     return { activeId: players.some(p => p.id === value.activeId) ? value.activeId : players[0].id, players };
   } catch {
     const id = createId();
-    return { activeId: id, players: [{ id, token: createId(), name: 'Guest', guest: true, scores: loadScores(legacy), pending: [] }] };
+    return { activeId: id, players: [{ id, token: createId(), name: 'Guest', guest: true, scores: loadScores(legacy), fourScores: emptyScores(), pending: [] }] };
   }
 }
 export function initialPlayState(players: Players, coach: boolean, roundId: string): PlayState {
@@ -47,6 +50,11 @@ function switchTo(state: PlayState, player: Player, roundId: string): PlayState 
   return { ...state, activeId: player.id, roundId, moves: [], game: { ...state.game, scores: player.scores, board: Array(9).fill(null), turn: 'X', lastMove: null, analysis: null, reply: null } };
 }
 export function playReducer(state: PlayState, action: PlayAction): PlayState {
+  if (action.type === 'four-event') {
+    const event = validateEvent(action.event);
+    if (event.game !== 'four-in-a-row') return state;
+    return { ...state, players: state.players.map(p => p.id !== state.activeId || p.pending.some(e => e.id === event.id) ? p : { ...p, fourScores: applyScoreEvent(p.fourScores, event), pending: [...p.pending, event] }) };
+  }
   if (action.type === 'rename') {
     const name = playerName(action.name);
     return { ...state, players: state.players.map(player => player.id === action.id ? { ...player, name } : player) };
@@ -59,7 +67,7 @@ export function playReducer(state: PlayState, action: PlayAction): PlayState {
     const name = playerName(action.name);
     const duplicate = state.players.find(p => p.name.toLocaleLowerCase() === name.toLocaleLowerCase() && !p.guest);
     if (duplicate) return switchTo(state, duplicate, action.roundId);
-    const player: Player = { id: action.id, token: action.token, name, guest: false, scores: emptyScores(), pending: [] };
+    const player: Player = { id: action.id, token: action.token, name, guest: false, scores: emptyScores(), fourScores: emptyScores(), pending: [] };
     const players = [...state.players, player];
     return switchTo({ ...state, players }, player, action.roundId);
   }
@@ -68,9 +76,10 @@ export function playReducer(state: PlayState, action: PlayAction): PlayState {
     const players = state.players.map(player => {
       if (player.id !== action.id) return player;
       const pending = player.pending.filter(e => !action.acknowledged.includes(e.id));
-      const scores = pending.reduce(applyScoreEvent, action.scores);
+      const scores = pending.filter(e => e.game !== 'four-in-a-row').reduce(applyScoreEvent, action.scores);
+      const fourScores = pending.filter(e => e.game === 'four-in-a-row').reduce(applyScoreEvent, action.fourScores ?? player.fourScores);
       if (player.id === state.activeId) activeScores = scores;
-      return { ...player, scores, pending };
+      return { ...player, scores, fourScores, pending };
     });
     return { ...state, players, game: activeScores ? { ...state.game, scores: activeScores } : state.game };
   }
