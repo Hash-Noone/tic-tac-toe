@@ -913,8 +913,9 @@ footer a:hover {
 .four-slot.occupied.disc-o::after { content: '○'; }
 .four-slot.occupied > span:first-child { position: absolute; inset: 14%; border: 2px solid var(--board-lines); border-radius: 50%; opacity: .25; }
 .four-winning { outline: 3px solid var(--focus); outline-offset: -4px; }
-.four-new-round { display: flex; width: 100%; justify-content: space-between; padding: 15px 0 0; margin-top: 20px; color: var(--text); background: transparent; border: 0; border-top: 1px solid var(--border); font-size: 13px; }
-.engine-error { color: var(--coach-warning); font-size: 12px; line-height: 1.6; }
+.four-new-round { display: flex; width: 100%; justify-content: space-between; padding: 15px 0 0; margin-top: 20px; color: var(--board-fg); background: transparent; border: 0; border-top: 1px solid var(--board-lines); font-size: 13px; }
+.engine-error { color: var(--board-warning); font-size: 12px; line-height: 1.6; }
+.engine-error .text-button { color: var(--board-fg); }
 @media(max-width:600px) {
   .header-actions { gap: 9px; }
   .theme-toggle { padding: 8px 10px; font-size: 10px; gap: 5px; }
