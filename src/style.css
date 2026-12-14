@@ -556,12 +556,6 @@ footer {
   color: var(--text-muted);
   font-size: 10px;
 }
-footer a {
-  text-decoration: none;
-}
-footer a:hover {
-  text-decoration: underline;
-}
 .thinking-dots {
   display: inline-block;
   animation: pulse 1s infinite;
@@ -786,9 +780,6 @@ footer a:hover {
   }
   footer > span {
     max-width: 185px;
-  }
-  footer a {
-    white-space: nowrap;
   }
 }
 .move-coach {
