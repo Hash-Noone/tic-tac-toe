@@ -89,3 +89,14 @@ test('all saved profiles survive beyond fifty players', () => {
   assert.equal(loaded.activeId, state.activeId);
   assert.deepEqual(loaded.players, state.players);
 });
+test('renaming a conflicting profile preserves its identity and completed rounds for retry', () => {
+  const state = win(add(setup(), 'Taken name'));
+  const original = state.players.find(player => player.id === state.activeId)!;
+  const renamed = playReducer(state, { type: 'rename', id: state.activeId, name: 'Available name' });
+  assert.deepEqual(renamed.players.find(player => player.id === state.activeId), { ...original, name: 'Available name' });
+  assert.equal(renamed.game, state.game);
+  assert.equal(renamed.activeId, state.activeId);
+  const synced = playReducer(renamed, { type: 'synced', id: state.activeId, scores: original.scores, acknowledged: original.pending.map(event => event.id) });
+  assert.equal(synced.players.find(player => player.id === state.activeId)!.pending.length, 0);
+  assert.equal(synced.game.scores.medium.wins, 1);
+});

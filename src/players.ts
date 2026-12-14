@@ -11,6 +11,7 @@ export type PlayAction =
   | { type: 'game'; action: Action; roundId?: string }
   | { type: 'switch'; id: string; roundId: string }
   | { type: 'add'; name: string; id: string; token: string; roundId: string }
+  | { type: 'rename'; id: string; name: string }
   | { type: 'synced'; id: string; scores: Scores; acknowledged: string[] };
 
 export function loadPlayers(raw: string | null, legacy: string | null, createId = () => crypto.randomUUID()): Players {
@@ -46,6 +47,10 @@ function switchTo(state: PlayState, player: Player, roundId: string): PlayState 
   return { ...state, activeId: player.id, roundId, moves: [], game: { ...state.game, scores: player.scores, board: Array(9).fill(null), turn: 'X', lastMove: null, analysis: null, reply: null } };
 }
 export function playReducer(state: PlayState, action: PlayAction): PlayState {
+  if (action.type === 'rename') {
+    const name = playerName(action.name);
+    return { ...state, players: state.players.map(player => player.id === action.id ? { ...player, name } : player) };
+  }
   if (action.type === 'switch') {
     const player = state.players.find(p => p.id === action.id);
     return player ? switchTo(state, player, action.roundId) : state;

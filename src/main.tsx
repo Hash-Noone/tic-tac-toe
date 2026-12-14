@@ -59,7 +59,7 @@ function App() {
   const state = play.game;
   const dispatch = (action: Action) => send({ type: 'game', action, roundId: crypto.randomUUID() });
   const activePlayer = play.players.find(player => player.id === play.activeId)!;
-  const [addingPlayer, setAddingPlayer] = useState(false);
+  const [addingPlayer, setAddingPlayer] = useState<false | 'add' | 'rename'>(false);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
   const [syncErrors, setSyncErrors] = useState<Record<string, string>>({});
@@ -83,7 +83,7 @@ function App() {
   useEffect(() => {
     try { localStorage.setItem(PLAYERS_KEY, JSON.stringify(playersForStorage(play, localStorage.getItem(PLAYERS_KEY)))); setStorageError(false); } catch { setStorageError(true); }
   }, [play.activeId, play.players]);
-  const syncKey = play.players.filter(player => !player.guest).map(player => `${player.id}:${player.pending.map(event => event.id).join(',')}`).join('|');
+  const syncKey = play.players.filter(player => !player.guest).map(player => `${player.id}:${encodeURIComponent(player.name)}:${player.pending.map(event => event.id).join(',')}`).join('|');
   useEffect(() => {
     const controller = new AbortController();
     const players = play.players.filter(player => !player.guest);
@@ -126,9 +126,20 @@ function App() {
       <button className="rules-toggle" onClick={() => setRulesOpen(!rulesOpen)} aria-expanded={rulesOpen} aria-controls="rules"><span className="question-icon">?</span> How to play</button>
     </header>
     {rulesOpen && <section className="rules" id="rules" aria-label="How to play"><strong>Three in a row. You know the drill.</strong><p>Take turns placing your mark. Connect three horizontally, vertically, or diagonally to win. X always starts. A full board without a winner is a draw. Changing difficulty or your mark starts a fresh round; scores are saved separately for each difficulty on this device.</p></section>}
-    <section className="player-panel" aria-label="Player profile"><div className="player-row"><label htmlFor="player-select">Playing as</label><select id="player-select" value={play.activeId} onChange={event => send({ type: 'switch', id: event.target.value, roundId: crypto.randomUUID() })}>{play.players.map(player => <option key={player.id} value={player.id}>{player.name}{player.guest ? ' (this device)' : ''}</option>)}</select><button className="text-button" onClick={() => { setAddingPlayer(value => !value); setNameError(''); }}>Add player</button></div>
+    <section className="player-panel" aria-label="Player profile"><div className="player-row"><label htmlFor="player-select">Playing as</label><select id="player-select" value={play.activeId} onChange={event => send({ type: 'switch', id: event.target.value, roundId: crypto.randomUUID() })}>{play.players.map(player => <option key={player.id} value={player.id}>{player.name}{player.guest ? ' (this device)' : ''}</option>)}</select><button className="text-button" onClick={() => { setAddingPlayer(value => value ? false : 'add'); setName(''); setNameError(''); }}>Add player</button></div>
       <p className="player-sync" role="status">{storageError ? 'Browser storage is unavailable. Keep this tab open to keep your player identity.' : activePlayer.guest ? 'Guest scores stay on this device. Add your name to join the shared leaderboards.' : syncErrors[activePlayer.id] || (syncing ? 'Syncing your scores…' : activePlayer.pending.length ? 'Scores saved here. Waiting to sync…' : 'Your scores are synced. Player identity is saved in this browser.')}{!activePlayer.guest && syncErrors[activePlayer.id] && <button className="text-button" onClick={() => setRetrySync(value => value + 1)}>Retry sync</button>}</p>
-      {addingPlayer && <form className="player-form" onSubmit={event => { event.preventDefault(); try { const normalized = playerName(name); send({ type: 'add', name: normalized, id: crypto.randomUUID(), token: crypto.randomUUID(), roundId: crypto.randomUUID() }); setName(''); setAddingPlayer(false); setNameError(''); } catch (error) { setNameError((error as Error).message); } }}><label htmlFor="player-name">Your player name<input id="player-name" value={name} onChange={event => setName(event.target.value)} maxLength={48} required autoComplete="nickname" autoFocus aria-describedby="name-help" /></label><button className="player-submit" type="submit">Save & play</button><button className="text-button" type="button" onClick={() => setAddingPlayer(false)}>Cancel</button><p id="name-help">Your name appears publicly in the rankings. Switching players starts a new round.</p>{nameError && <p role="alert">{nameError}</p>}</form>}
+      {syncErrors[activePlayer.id]?.startsWith('That name is already in use online.') && <button className="text-button" onClick={() => { setAddingPlayer('rename'); setName(activePlayer.name); setNameError(''); }}>Choose another name</button>}
+      {addingPlayer && <form className="player-form" onSubmit={event => {
+        event.preventDefault();
+        try {
+          const normalized = playerName(name);
+          if (addingPlayer === 'rename') {
+            if (play.players.some(player => player.id !== activePlayer.id && !player.guest && player.name.toLowerCase() === normalized.toLowerCase())) throw new Error('That name belongs to another player on this device. Choose a different name.');
+            send({ type: 'rename', id: activePlayer.id, name: normalized });
+          } else send({ type: 'add', name: normalized, id: crypto.randomUUID(), token: crypto.randomUUID(), roundId: crypto.randomUUID() });
+          setName(''); setAddingPlayer(false); setNameError('');
+        } catch (error) { setNameError((error as Error).message); }
+      }}><label htmlFor="player-name">{addingPlayer === 'rename' ? 'New player name' : 'Your player name'}<input id="player-name" value={name} onChange={event => setName(event.target.value)} maxLength={48} required autoComplete="nickname" autoFocus aria-describedby="name-help" /></label><button className="player-submit" type="submit">{addingPlayer === 'rename' ? 'Save name' : 'Save & play'}</button><button className="text-button" type="button" onClick={() => setAddingPlayer(false)}>Cancel</button><p id="name-help">{addingPlayer === 'rename' ? 'Your saved scores and queued rounds stay with you under the new name.' : 'Your name appears publicly in the rankings. Switching players starts a new round.'}</p>{nameError && <p role="alert">{nameError}</p>}</form>}
     </section>
     <main className="main-layout">
       <section className="setup" aria-label="Game settings">
