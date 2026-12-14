@@ -28,7 +28,9 @@ export function createApp(store, root, { proxy = false } = {}) {
   });
   app.get('/api/leaderboard/:level', async (request, response) => {
     if (!RANKED_LEVELS.includes(request.params.level)) throw new ApiError(404, 'Leaderboards are available for Easy, Medium, and Hard only.');
-    response.json({ level: request.params.level, entries: await store.leaderboard(request.params.level) });
+    const game = request.query.game ?? 'tic-tac-toe';
+    if (!['tic-tac-toe', 'four-in-a-row'].includes(game)) throw new ApiError(400, 'Invalid game.');
+    response.json({ level: request.params.level, game, entries: await store.leaderboard(request.params.level, game) });
   });
   app.use('/api', (_request, response) => response.status(404).json({ error: 'Not found.' }));
   app.use(express.static(root, { etag: true, setHeaders(response, path) { response.set('Cache-Control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'); } }));

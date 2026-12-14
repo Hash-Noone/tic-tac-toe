@@ -27,6 +27,31 @@ async function fixture(t) {
   return { request, player, store, dir, base };
 }
 const round = (difficulty = 'easy', human = 'X') => ({ id: randomUUID(), type: 'round', difficulty, human, moves: [0, 3, 1, 4, 2] });
+test('one online identity has isolated game rankings, idempotent offline sync, and game-specific reset', async t => {
+  const { request, player, dir } = await fixture(t);
+  const ada = await player('Ada');
+  const path = `/api/players/${ada.id}/events`;
+  const four = { ...round(), game: 'four-in-a-row', moves: [0, 1, 0, 1, 0, 1, 0] };
+  const events = [round(), four, { ...four, id: randomUUID(), difficulty: 'impossible' }];
+  for (let retry = 0; retry < 2; retry++) {
+    const result = await request(path, { events }, ada.token);
+    assert.equal(result.body.scores.easy.wins, 1);
+    assert.equal(result.body.fourScores.easy.wins, 1);
+    assert.equal(result.body.fourScores.impossible.wins, 1);
+  }
+  assert.equal((await request('/api/leaderboard/easy?game=four-in-a-row')).body.entries[0].points, 3);
+  assert.equal((await request('/api/leaderboard/easy')).body.entries[0].points, 3);
+  assert.equal((await request('/api/leaderboard/impossible?game=four-in-a-row')).status, 404);
+  assert.equal((await request('/api/leaderboard/easy?game=invalid')).status, 400);
+  assert.equal((await request(path, { events: [{ ...four, id: randomUUID(), moves: [0, 1, 0, 1, 0, 1, 0, 2] }] }, ada.token)).status, 400);
+  const reopened = await fileStore(join(dir, 'scores.json'));
+  const identity = await reopened.register({ id: ada.id, name: ada.name, tokenHash: createHash('sha256').update(ada.token).digest('hex') });
+  assert.equal(identity.fourScores.easy.wins, 1);
+  await reopened.close();
+  await request(path, { events: [{ id: randomUUID(), type: 'reset', game: 'four-in-a-row' }] }, ada.token);
+  assert.deepEqual((await request('/api/leaderboard/easy?game=four-in-a-row')).body.entries, []);
+  assert.equal((await request('/api/leaderboard/easy')).body.entries[0].points, 3);
+});
 
 test('API shares ranked scores between independent players, authenticates updates, and deduplicates retries', async t => {
   const { request, player } = await fixture(t);

@@ -8,6 +8,33 @@ import type { ScoreEvent } from './records.ts';
 
 const round = (difficulty: 'easy' | 'medium' | 'hard' | 'impossible' = 'medium'): ScoreEvent => ({ id: randomUUID(), type: 'round', human: 'X', difficulty, moves: [0, 3, 1, 4, 2] });
 const setup = () => initialPlayState(loadPlayers(null, null), true, randomUUID());
+test('game-specific offline rounds, resets, and acknowledgements preserve both games and old profiles', () => {
+  let state = setup();
+  const event: ScoreEvent = { id: randomUUID(), game: 'four-in-a-row', type: 'round', human: 'X', difficulty: 'easy', moves: [0, 1, 0, 1, 0, 1, 0] };
+  state = playReducer(state, { type: 'four-event', event });
+  state = playReducer(state, { type: 'four-event', event });
+  assert.equal(state.players[0].fourScores.easy.wins, 1);
+  assert.equal(state.players[0].scores.easy.wins, 0);
+  const uploaded = emptyScores(); uploaded.easy.wins = 1;
+  state = playReducer(state, { type: 'synced', id: state.activeId, scores: emptyScores(), fourScores: uploaded, acknowledged: [event.id] });
+  assert.equal(state.players[0].fourScores.easy.wins, 1);
+  assert.equal(state.players[0].pending.length, 0);
+  state = win(state);
+  const oldTtt = state.players[0].scores;
+  const pending = { ...event, id: randomUUID() };
+  state = playReducer(state, { type: 'four-event', event: pending });
+  state = playReducer(state, { type: 'synced', id: state.activeId, scores: emptyScores(), fourScores: uploaded, acknowledged: [] });
+  assert.equal(state.players[0].fourScores.easy.wins, 2, 'pending round applies once over server totals');
+  assert.deepEqual(state.players[0].scores, oldTtt);
+  state = playReducer(state, { type: 'four-event', event: { id: randomUUID(), type: 'reset', game: 'four-in-a-row' } });
+  assert.deepEqual(state.players[0].fourScores, emptyScores());
+  assert.deepEqual(state.players[0].scores, oldTtt);
+  const raw = JSON.parse(JSON.stringify(state)); delete raw.players[0].fourScores;
+  const loaded = loadPlayers(JSON.stringify(raw), null);
+  assert.equal(loaded.activeId, state.activeId);
+  assert.deepEqual(loaded.players[0].scores, oldTtt);
+  assert.deepEqual(loaded.players[0].fourScores, emptyScores());
+});
 function add(state: ReturnType<typeof setup>, name: string) { return playReducer(state, { type: 'add', name, id: randomUUID(), token: randomUUID(), roundId: randomUUID() }); }
 function win(state: ReturnType<typeof setup>) {
   for (const index of [0, 3, 1, 4, 2]) state = playReducer(state, { type: 'game', action: { type: 'move', index, player: state.game.turn }, roundId: randomUUID() });
