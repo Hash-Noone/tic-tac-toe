@@ -1,6 +1,6 @@
 import { emptyScores, gameReducer, initialState, loadScores } from './game.ts';
 import type { Action, GameState, Scores } from './game.ts';
-import { applyScoreEvent, playerName, validId, validateEvent } from './records.ts';
+import { applyScoreEvent, newId, playerName, validId, validateEvent } from './records.ts';
 import type { ScoreEvent } from './records.ts';
 
 export const PLAYERS_KEY = 'tic-tac-toe:players:v1';
@@ -14,7 +14,7 @@ export type PlayAction =
   | { type: 'rename'; id: string; name: string }
   | { type: 'synced'; id: string; scores: Scores; acknowledged: string[] };
 
-export function loadPlayers(raw: string | null, legacy: string | null, createId = () => crypto.randomUUID()): Players {
+export function loadPlayers(raw: string | null, legacy: string | null, createId = newId): Players {
   try {
     const value = JSON.parse(raw || 'null');
     if (!value || !Array.isArray(value.players)) throw new Error('Missing players');

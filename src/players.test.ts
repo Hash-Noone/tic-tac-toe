@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { emptyScores } from './game.ts';
 import { initialPlayState, loadPlayers, playersForStorage, playReducer } from './players.ts';
-import { applyScoreEvent, playerName, roundResult, validateEvent } from './records.ts';
+import { applyScoreEvent, newId, playerName, roundResult, validId, validateEvent } from './records.ts';
 import type { ScoreEvent } from './records.ts';
 
 const round = (difficulty: 'easy' | 'medium' | 'hard' | 'impossible' = 'medium'): ScoreEvent => ({ id: randomUUID(), type: 'round', human: 'X', difficulty, moves: [0, 3, 1, 4, 2] });
@@ -99,4 +99,19 @@ test('renaming a conflicting profile preserves its identity and completed rounds
   const synced = playReducer(renamed, { type: 'synced', id: state.activeId, scores: original.scores, acknowledged: original.pending.map(event => event.id) });
   assert.equal(synced.players.find(player => player.id === state.activeId)!.pending.length, 0);
   assert.equal(synced.game.scores.medium.wins, 1);
+});
+test('browser identities initialize securely even when randomUUID is unavailable', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+  Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+  try {
+    const ids = new Set(Array.from({ length: 100 }, () => newId()));
+    assert.equal(ids.size, 100);
+    assert.ok([...ids].every(validId));
+    const state = initialPlayState(loadPlayers(null, null), true, newId());
+    assert.ok(validId(state.activeId));
+    assert.ok(validId(state.players[0].token));
+  } finally {
+    if (descriptor) Object.defineProperty(crypto, 'randomUUID', descriptor);
+    else Reflect.deleteProperty(crypto, 'randomUUID');
+  }
 });
