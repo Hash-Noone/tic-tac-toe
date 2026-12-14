@@ -19,6 +19,7 @@
   --soft:#eeefe6;
   --winning:#335e4f;
   --focus:#d27448;
+  --coach-warning:#97431e;
   font-family: var(--font);
   color: var(--text);
   background: var(--bg);
@@ -786,6 +787,72 @@ footer a:hover {
   footer a {
     white-space: nowrap;
   }
+}
+.move-coach {
+  --coach-muted: var(--text-muted);
+  --coach-border: var(--border);
+  --coach-bubble: var(--bg);
+  margin-top: 23px;
+  padding: 18px;
+  border: 1px solid var(--coach-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+.coach-mobile { display: none; }
+.coach-heading { display: flex; align-items: center; gap: 7px; }
+.coach-spark { font-size: 21px; line-height: 1; }
+.coach-heading > strong { font-size: 12px; font-weight: 650; }
+.coach-avatar { flex-shrink: 0; }
+.coach-switch { margin-left: auto; display: flex; align-items: center; gap: 5px; background: transparent; border: 0; padding: 8px 0 8px 8px; color: var(--coach-muted); font-size: 10px; }
+.coach-switch > span { display: block; width: 25px; height: 15px; border: 1px solid var(--coach-border); border-radius: 20px; position: relative; }
+.coach-switch > span::after { content: ''; position: absolute; width: 9px; height: 9px; top: 2px; left: 2px; background: var(--coach-muted); border-radius: 50%; }
+.coach-switch.is-on > span { background: var(--accent); border-color: var(--accent); }
+.coach-switch.is-on > span::after { left: 12px; background: var(--accent-fg); }
+.coach-bubble { position: relative; padding: 12px; margin-left: 6px; border: 1px solid var(--coach-border); border-radius: 10px; background: var(--coach-bubble); }
+.coach-bubble::before { content: ''; position: absolute; left: -5px; top: 14px; width: 8px; height: 8px; transform: rotate(45deg); border-left: 1px solid var(--coach-border); border-bottom: 1px solid var(--coach-border); background: var(--coach-bubble); }
+.coach-reply { margin-top: 10px; }
+.coach-reply > strong { font-size: 10px; font-weight: 600; }
+.coach-reply > p { color: var(--coach-muted); margin-top: 4px; font-size: 11px; }
+.coach-feedback { min-height: 120px; padding-top: 15px; }
+.coach-move { color: var(--coach-muted); font-size: 10px; margin-bottom: 5px; }
+.coach-feedback h3 { font-family: 'Manrope', sans-serif; font-size: 18px; font-weight: 650; letter-spacing: -.4px; line-height: 1.4; margin: 0 0 6px; }
+.coach-feedback p { font-size: 12px; line-height: 1.7; margin: 0; }
+.coach-feedback .coach-alternative { padding: 9px 0 0; font-size: 11px; }
+.coach-alternative > span { color: var(--coach-muted); white-space: nowrap; }
+.coach-projection { font-size: 10px; color: var(--coach-muted); margin-top: 10px; }
+.coach-projection strong { color: inherit; font-weight: 650; }
+.coach-footnote { font-size: 9px; line-height: 1.6; color: var(--coach-muted); border-top: 1px solid var(--coach-border); margin: 12px 0 0; padding-top: 10px; }
+.grade-mistake .coach-feedback h3, .grade-missed-win .coach-feedback h3 { color: var(--coach-warning); }
+.coach-evaluation { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 10px; color: var(--coach-muted); }
+.evaluation-track { height: 7px; border: 1px solid var(--coach-border); background: var(--board); overflow: hidden; border-radius: 5px; }
+.evaluation-track > span { display: block; width: 50%; height: 100%; background: var(--o); }
+.evaluation-track.position-win > span { width: 100%; }
+.evaluation-track.position-loss > span { width: 0; }
+.square { position: relative; }
+.move-badge { position: absolute; right: 5px; top: 5px; display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: var(--o); color: var(--board); font-size: 14px; font-weight: 700; line-height: 1; }
+.badge-mistake, .badge-missed-win, .badge-resistance { background: var(--x); }
+@media (max-width: 850px) and (min-width: 701px) {
+  .move-coach { padding: 13px; }
+}
+@media (max-width: 700px) {
+  .coach-desktop { display: none; }
+  .coach-mobile {
+    --coach-muted: var(--board-muted);
+    --coach-border: var(--board-lines);
+    --coach-bubble: var(--winning);
+    display: block;
+    color: var(--accent-fg);
+    background: var(--board);
+    margin: 0 0 22px;
+    padding: 13px;
+  }
+  .coach-feedback { min-height: 170px; height: 170px; padding-top: 10px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .coach-feedback h3 { font-size: 16px; }
+  .coach-feedback p { font-size: 11px; line-height: 1.6; }
+  .coach-switch.is-on > span { background: var(--winning); border-color: var(--board-muted); }
+  .coach-footnote { font-size: 8px; margin-top: 10px; padding-top: 8px; }
+  .grade-mistake .coach-feedback h3, .grade-missed-win .coach-feedback h3 { color: var(--x); }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

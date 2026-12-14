@@ -34,6 +34,8 @@ Impossible evaluates every possible continuation to terminal wins or draws. Its 
 ## Features
 
 - Play as X or O; X always starts.
+- An optional, instant AI move coach rates every human move, explains wins, blocks, forks, and missed opportunities, identifies a better alternative when available, and explains the opponent’s reply. The on/off preference is saved on this device; turning the coach off does not disable the opponent. Full-depth minimax evaluates the position before each move; your feedback remains visible after the AI replies and clears on a new round or settings change. Projections assume perfect play regardless of opponent difficulty; analysis runs locally without an API key or an external language model.
+- Conversational speech bubbles, move-quality badges, and a position bar inspired by chess coaches. The bar shows a forced win, draw, or forced loss from your perspective, not a probability; it updates after the AI replies, too.
 - Clear turn, thinking, win, loss, and draw states; highlighted winning lines.
 - Restart at any time. Changing difficulty or mark cancels a pending AI turn and starts a fresh round.
 - Separate score totals per difficulty, saved in local storage. Reset scores clears all four difficulty totals. Private browsing or blocked storage does not prevent play.

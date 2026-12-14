@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { Button, TooltipProvider } from '@devin/ds-kit';
 import '@devin/ds-kit/styles.css';
 import './style.css';
-import { chooseMove, gameReducer, initialState, LEVELS, loadScores, other, outcome } from './game.ts';
-import type { Difficulty, Mark } from './game.ts';
+import { chooseMove, gameReducer, initialState, LEVELS, loadScores, other, outcome, SQUARE_NAMES } from './game.ts';
+import type { Difficulty, Mark, MoveAnalysis, ReplyAnalysis } from './game.ts';
 
 const details: Record<Difficulty, { label: string; hint: string; title: string; description: string }> = {
   easy: { label: 'Easy', hint: 'A friendly warm-up', title: 'Room to find your rhythm.', description: 'The AI plays random legal moves. Take your time, spot a line, and enjoy a few easy wins.' },
@@ -13,9 +13,14 @@ const details: Record<Difficulty, { label: string; hint: string; title: string; 
   impossible: { label: 'Impossible', hint: 'Perfect play. No exceptions.', title: 'Unbeatable. Not undrawable.', description: 'Minimax explores every possible continuation and picks an optimal move. Play perfectly and you can earn a draw.' },
 };
 const STORAGE_KEY = 'tic-tac-toe:scores:v1';
+const COACH_KEY = 'tic-tac-toe:coach:v1';
 function readSavedScores() {
   try { return loadScores(localStorage.getItem(STORAGE_KEY)); }
   catch { return loadScores(null); }
+}
+function readCoachEnabled() {
+  try { return localStorage.getItem(COACH_KEY) !== 'off'; }
+  catch { return true; }
 }
 
 function Symbol({ mark, className = '' }: { mark: Mark; className?: string }) {
@@ -24,10 +29,33 @@ function Symbol({ mark, className = '' }: { mark: Mark; className?: string }) {
   </svg>;
 }
 function Arrow() { return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>; }
+function MoveCoach({ analysis, reply, enabled, onToggle, className }: { analysis: MoveAnalysis | null; reply: ReplyAnalysis | null; enabled: boolean; onToggle: () => void; className: string }) {
+  const alternative = analysis && !analysis.bestMoves.includes(analysis.index);
+  const projection = reply?.projection ?? analysis?.projection;
+  const position = projection === 'Forced win' ? 'win' : projection === 'Forced loss' ? 'loss' : 'draw';
+  const positionLabel = !projection ? 'Make a move for analysis' : projection === 'Forced win' ? 'You can force a win' : projection === 'Forced loss' ? 'AI can force a win' : 'Draw with perfect play';
+  return <aside className={`move-coach ${className} ${analysis ? `grade-${analysis.grade}` : ''}`} aria-label="AI move coach">
+    <div className="coach-heading"><svg className="coach-avatar" width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="4" y="7" width="24" height="21" rx="8" /><path d="M16 7V3m-3 0h6M11 22q5 4 10 0" /><circle cx="11" cy="15" r="1.5" /><circle cx="21" cy="15" r="1.5" /></svg><strong>AI move coach</strong><button className={`coach-switch ${enabled ? 'is-on' : ''}`} role="switch" aria-checked={enabled} aria-label="AI move coach" onClick={onToggle}><span aria-hidden="true" />{enabled ? 'On' : 'Off'}</button></div>
+    {enabled && <div className="coach-evaluation" aria-label={`Perfect-play position: ${positionLabel}`}><div className={`evaluation-track position-${position}`} aria-hidden="true"><span /></div><span>{positionLabel}</span></div>}
+    <div className="coach-feedback" role="status" aria-live="polite" aria-atomic="true" tabIndex={0} aria-label="Move explanations">
+      <div className="coach-bubble">
+      {!enabled ? <><h3>Play your way.</h3><p>Coaching is off. Your AI opponent keeps playing. Turn me on whenever you’d like a second opinion.</p></> : analysis ? <>
+        <div className="coach-move">Move {analysis.moveNumber} · You played {SQUARE_NAMES[analysis.index]}</div>
+        <h3>{analysis.title}</h3><p>{analysis.explanation}</p>
+        {alternative && <p className="coach-alternative"><strong>Better on that turn:</strong> {SQUARE_NAMES[analysis.bestMove]} <span>(row {Math.floor(analysis.bestMove / 3) + 1}, column {analysis.bestMove % 3 + 1})</span></p>}
+        <div className="coach-projection">{analysis.grade === 'winning' ? 'Outcome: ' : 'With perfect play: '}<strong>{analysis.grade === 'winning' ? 'You won' : analysis.projection}</strong></div>
+      </> : <><h3>A second pair of eyes.</h3><p>Good luck, have fun — I’ll explain each move as you play, and point out stronger alternatives.</p></>}
+      </div>
+      {enabled && reply && <div className="coach-bubble coach-reply"><strong>Why the AI moved there</strong><p>{reply.explanation}</p></div>}
+    </div>
+    {enabled && <p className="coach-footnote">Instant analysis against perfect play, on every difficulty.</p>}
+  </aside>;
+}
 function App() {
-  const [state, dispatch] = useReducer(gameReducer, undefined, () => initialState(readSavedScores()));
+  const [state, dispatch] = useReducer(gameReducer, undefined, () => initialState(readSavedScores(), readCoachEnabled()));
   const [rulesOpen, setRulesOpen] = useState(false);
-  const { board, human, turn, difficulty, scores, lastMove } = state;
+  const { board, human, turn, difficulty, scores, lastMove, analysis, reply, coachEnabled } = state;
+  const toggleCoach = () => dispatch({ type: 'toggle-coach', enabled: !coachEnabled });
   const { winner, line } = outcome(board);
   const thinking = !winner && turn !== human;
   const isEmpty = board.every(cell => cell === null);
@@ -40,6 +68,9 @@ function App() {
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(scores)); } catch { /* Storage is optional. */ }
   }, [scores]);
+  useEffect(() => {
+    try { localStorage.setItem(COACH_KEY, coachEnabled ? 'on' : 'off'); } catch { /* Storage is optional. */ }
+  }, [coachEnabled]);
   useEffect(() => {
     if (!thinking) return;
     const timer = window.setTimeout(() => {
@@ -72,14 +103,17 @@ function App() {
           <p>X goes first.<br /><span>{human === 'X' ? 'That’s you.' : 'The AI starts.'}</span></p>
         </div></fieldset>
         <p className="settings-note">Changing a setting starts a new round.</p>
+        <MoveCoach analysis={analysis} reply={reply} enabled={coachEnabled} onToggle={toggleCoach} className="coach-desktop" />
       </section>
       <section className="play-area" aria-label="Play tic-tac-toe">
         <div className="game-card">
           <div className="game-topline"><span>YOU <Symbol mark={human} /></span><span className="versus">VS</span><span><Symbol mark={computer} /> AI · {currentLevel.label.toUpperCase()}</span></div>
           <div className="game-status" role="status" aria-live="polite" aria-atomic="true"><h2>{status}{thinking && <span className="thinking-dots" aria-hidden="true">…</span>}</h2><p>{substatus}</p></div>
+          <MoveCoach analysis={analysis} reply={reply} enabled={coachEnabled} onToggle={toggleCoach} className="coach-mobile" />
           <div className={`board ${winner ? 'finished' : ''}`} role="group" aria-label="Tic-tac-toe board" aria-busy={thinking}>
             {board.map((cell, index) => <button key={index} className={`square ${cell ? 'occupied' : 'empty'} ${line.includes(index) ? 'winning' : ''} ${lastMove === index ? 'last-move' : ''}`} aria-label={`Row ${Math.floor(index / 3) + 1}, column ${index % 3 + 1}: ${cell || 'empty'}`} disabled={!!cell || !!winner || thinking} onClick={() => dispatch({ type: 'move', index, player: human })}>
               {cell ? <Symbol mark={cell} /> : <Symbol mark={human} className="ghost-mark" />}
+              {coachEnabled && analysis?.index === index && <span className={`move-badge badge-${analysis.grade}`} aria-label={analysis.title}>{analysis.grade === 'mistake' || analysis.grade === 'missed-win' ? '?' : analysis.grade === 'resistance' ? '!' : '★'}</span>}
             </button>)}
           </div>
           <Button className="new-round" onClick={() => dispatch({ type: 'new-round' })} variant="secondary">{winner ? 'Play again' : 'New round'}<Arrow /></Button>
