@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { Button, TooltipProvider } from '@devin/ds-kit';
 import '@devin/ds-kit/styles.css';
 import './style.css';
-import { chooseMove, gameReducer, initialState, LEVELS, loadScores, other, outcome, SQUARE_NAMES } from './game.ts';
-import type { Difficulty, Mark, MoveAnalysis, ReplyAnalysis } from './game.ts';
+import { chooseMove, LEVELS, other, outcome, SQUARE_NAMES } from './game.ts';
+import type { Action, Difficulty, Mark, MoveAnalysis, ReplyAnalysis, Scores } from './game.ts';
+import { initialPlayState, loadPlayers, PLAYERS_KEY, playReducer } from './players.ts';
+import { playerName } from './records.ts';
+import { api, Leaderboard } from './leaderboard.tsx';
 
 const details: Record<Difficulty, { label: string; hint: string; title: string; description: string }> = {
   easy: { label: 'Easy', hint: 'A friendly warm-up', title: 'Room to find your rhythm.', description: 'The AI plays random legal moves. Take your time, spot a line, and enjoy a few easy wins.' },
@@ -14,9 +17,9 @@ const details: Record<Difficulty, { label: string; hint: string; title: string; 
 };
 const STORAGE_KEY = 'tic-tac-toe:scores:v1';
 const COACH_KEY = 'tic-tac-toe:coach:v1';
-function readSavedScores() {
-  try { return loadScores(localStorage.getItem(STORAGE_KEY)); }
-  catch { return loadScores(null); }
+function readPlayers() {
+  try { return loadPlayers(localStorage.getItem(PLAYERS_KEY), localStorage.getItem(STORAGE_KEY)); }
+  catch { return loadPlayers(null, null); }
 }
 function readCoachEnabled() {
   try { return localStorage.getItem(COACH_KEY) !== 'off'; }
@@ -52,7 +55,18 @@ function MoveCoach({ analysis, reply, enabled, onToggle, className }: { analysis
   </aside>;
 }
 function App() {
-  const [state, dispatch] = useReducer(gameReducer, undefined, () => initialState(readSavedScores(), readCoachEnabled()));
+  const [play, send] = useReducer(playReducer, undefined, () => initialPlayState(readPlayers(), readCoachEnabled(), crypto.randomUUID()));
+  const state = play.game;
+  const dispatch = (action: Action) => send({ type: 'game', action, roundId: crypto.randomUUID() });
+  const activePlayer = play.players.find(player => player.id === play.activeId)!;
+  const [addingPlayer, setAddingPlayer] = useState(false);
+  const [name, setName] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [syncErrors, setSyncErrors] = useState<Record<string, string>>({});
+  const [syncing, setSyncing] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [retrySync, setRetrySync] = useState(0);
+  const [storageError, setStorageError] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const { board, human, turn, difficulty, scores, lastMove, analysis, reply, coachEnabled } = state;
   const toggleCoach = () => dispatch({ type: 'toggle-coach', enabled: !coachEnabled });
@@ -66,8 +80,33 @@ function App() {
   const substatus = winner ? 'A new board, a fresh chance.' : thinking ? 'Finding its next move…' : isEmpty ? `${human === 'X' ? 'You go first' : 'Your turn'}. Pick any open square.` : 'Make your next move count.';
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(scores)); } catch { /* Storage is optional. */ }
-  }, [scores]);
+    try { localStorage.setItem(PLAYERS_KEY, JSON.stringify({ activeId: play.activeId, players: play.players })); setStorageError(false); } catch { setStorageError(true); }
+  }, [play.activeId, play.players]);
+  const syncKey = play.players.filter(player => !player.guest).map(player => `${player.id}:${player.pending.map(event => event.id).join(',')}`).join('|');
+  useEffect(() => {
+    const controller = new AbortController();
+    const players = play.players.filter(player => !player.guest);
+    setSyncing(players.length > 0);
+    Promise.all(players.map(async player => {
+      try {
+        const registered = await api<{ scores: Scores }>('/api/players', { method: 'POST', body: JSON.stringify({ id: player.id, token: player.token, name: player.name }), signal: controller.signal });
+        const result = player.pending.length ? await api<{ scores: Scores; acknowledged: string[] }>(`/api/players/${player.id}/events`, { method: 'POST', headers: { Authorization: `Bearer ${player.token}` }, body: JSON.stringify({ events: player.pending.slice(0, 50) }), signal: controller.signal }) : { scores: registered.scores, acknowledged: [] };
+        if (controller.signal.aborted) return;
+        send({ type: 'synced', id: player.id, scores: result.scores, acknowledged: result.acknowledged });
+        setSyncErrors(previous => ({ ...previous, [player.id]: '' }));
+        setRefresh(value => value + 1);
+      } catch (error) {
+        if (!controller.signal.aborted) setSyncErrors(previous => ({ ...previous, [player.id]: error instanceof TypeError || error instanceof SyntaxError ? 'Connection unavailable. Scores are saved here and will sync when you reconnect.' : (error as Error).message }));
+      }
+    })).finally(() => { if (!controller.signal.aborted) setSyncing(false); });
+    return () => controller.abort();
+  }, [syncKey, retrySync]);
+  useEffect(() => {
+    const retry = () => { setRetrySync(value => value + 1); setRefresh(value => value + 1); };
+    const timer = window.setInterval(retry, 30000);
+    window.addEventListener('online', retry);
+    return () => { window.clearInterval(timer); window.removeEventListener('online', retry); };
+  }, []);
   useEffect(() => {
     try { localStorage.setItem(COACH_KEY, coachEnabled ? 'on' : 'off'); } catch { /* Storage is optional. */ }
   }, [coachEnabled]);
@@ -86,6 +125,10 @@ function App() {
       <button className="rules-toggle" onClick={() => setRulesOpen(!rulesOpen)} aria-expanded={rulesOpen} aria-controls="rules"><span className="question-icon">?</span> How to play</button>
     </header>
     {rulesOpen && <section className="rules" id="rules" aria-label="How to play"><strong>Three in a row. You know the drill.</strong><p>Take turns placing your mark. Connect three horizontally, vertically, or diagonally to win. X always starts. A full board without a winner is a draw. Changing difficulty or your mark starts a fresh round; scores are saved separately for each difficulty on this device.</p></section>}
+    <section className="player-panel" aria-label="Player profile"><div className="player-row"><label htmlFor="player-select">Playing as</label><select id="player-select" value={play.activeId} onChange={event => send({ type: 'switch', id: event.target.value, roundId: crypto.randomUUID() })}>{play.players.map(player => <option key={player.id} value={player.id}>{player.name}{player.guest ? ' (this device)' : ''}</option>)}</select><button className="text-button" onClick={() => { setAddingPlayer(value => !value); setNameError(''); }}>Add player</button></div>
+      <p className="player-sync" role="status">{storageError ? 'Browser storage is unavailable. Keep this tab open to keep your player identity.' : activePlayer.guest ? 'Guest scores stay on this device. Add your name to join the shared leaderboards.' : syncErrors[activePlayer.id] || (syncing ? 'Syncing your scores…' : activePlayer.pending.length ? 'Scores saved here. Waiting to sync…' : 'Your scores are synced. Player identity is saved in this browser.')}{!activePlayer.guest && syncErrors[activePlayer.id] && <button className="text-button" onClick={() => setRetrySync(value => value + 1)}>Retry sync</button>}</p>
+      {addingPlayer && <form className="player-form" onSubmit={event => { event.preventDefault(); try { const normalized = playerName(name); send({ type: 'add', name: normalized, id: crypto.randomUUID(), token: crypto.randomUUID(), roundId: crypto.randomUUID() }); setName(''); setAddingPlayer(false); setNameError(''); } catch (error) { setNameError((error as Error).message); } }}><label htmlFor="player-name">Your player name<input id="player-name" value={name} onChange={event => setName(event.target.value)} maxLength={48} required autoComplete="nickname" autoFocus aria-describedby="name-help" /></label><button className="player-submit" type="submit">Save & play</button><button className="text-button" type="button" onClick={() => setAddingPlayer(false)}>Cancel</button><p id="name-help">Your name appears publicly in the rankings. Switching players starts a new round.</p>{nameError && <p role="alert">{nameError}</p>}</form>}
+    </section>
     <main className="main-layout">
       <section className="setup" aria-label="Game settings">
         <div className="eyebrow"><span /> THE CLASSIC. A NEW CHALLENGE.</div>
@@ -118,10 +161,11 @@ function App() {
           </div>
           <Button className="new-round" onClick={() => dispatch({ type: 'new-round' })} variant="secondary">{winner ? 'Play again' : 'New round'}<Arrow /></Button>
         </div>
-        <div className="score-header"><span>THE SCORE <span> / {currentLevel.label}</span></span><button onClick={() => dispatch({ type: 'reset-scores' })} aria-label="Reset scores for all difficulties">Reset scores</button></div>
-        <div className="scoreboard" aria-label={`${currentLevel.label} scores`}><div><strong>{score.wins}</strong><span>You</span></div><div><strong>{score.draws}</strong><span>Draws</span></div><div><strong>{score.losses}</strong><span>AI</span></div></div>
+        <div className="score-header"><span>{activePlayer.name.toUpperCase()}’S SCORE <span> / {currentLevel.label}</span></span><button onClick={() => dispatch({ type: 'reset-scores' })} aria-label={`Reset ${activePlayer.name}’s scores for all difficulties`}>Reset my scores</button></div>
+        <div className="scoreboard" aria-label={`${activePlayer.name}’s ${currentLevel.label} scores`}><div><strong>{score.wins}</strong><span>{activePlayer.name}</span></div><div><strong>{score.draws}</strong><span>Draws</span></div><div><strong>{score.losses}</strong><span>AI</span></div></div>
       </section>
     </main>
+    <Leaderboard activeId={play.activeId} refresh={refresh} />
     <aside className="insight" aria-live="polite"><span className="insight-icon" aria-hidden="true">↳</span><div><strong>{currentLevel.title}</strong><p>{currentLevel.description}</p></div><span className="insight-label">A LITTLE STRATEGY</span></aside>
     <footer><span>A little less scrolling. A little more strategy.</span><a href="https://app.devin.ai/sessions/cb3198e0530e4486b3bbce645c27d0b8" target="_blank" rel="noreferrer">Request changes <span aria-hidden="true">↗</span></a></footer>
   </div></TooltipProvider>;
