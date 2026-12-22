@@ -1,22 +1,30 @@
 # Tic-tac-toe + Four in a Row
 
-A responsive tic-tac-toe game with four AI difficulties, instant local coaching, named players, and shared online leaderboards. Coaching and gameplay need no external AI service. A lightweight Express backend syncs player scores to a dedicated PostgreSQL database (or a local file for development).
+## Overview
 
-Use the game selector to play classic 7-column, 6-row **Four in a Row** alongside the original game. Both games share your player identity and coach preference, but maintain independent personal scores, offline queues, resets, and Easy/Medium/Hard rankings. Impossible stays personal-only in both games. Selecting another game starts a fresh round and cancels pending AI work.
+Play Tic-tac-toe or classic 7-column, 6-row Four in a Row against a computer opponent. Both games offer four difficulty levels, an optional move coach, and shared online leaderboards. Opponents and coaching run in the browser without an external AI service or API key.
 
-The light/dark toggle applies to the entire app, initially follows your system preference, and saves your choice on this browser. Storage restrictions do not prevent switching themes or playing.
+## Problem Statement
 
-### Four in a Row AI
+A quick board game can show who won without making it clear which move changed the outcome. This app lets players adjust the challenge, see why a move worked or what it missed, and compare results without mixing scores across games or difficulty levels.
 
-Discs fall to the lowest open cell in a column. Connect four horizontally, vertically, or diagonally. Coral (X) always starts; choose first or second player. Easy drops randomly; Medium wins or blocks immediately before random play; Hard picks an optimal move 85% of the time; Impossible always selects an exact optimal move.
+**Key Features**
 
-The MIT-licensed [connect-four-ai-wasm](https://github.com/benjaminrall/connect-four-ai) 1.0.0 solver runs locally in a cancellable Web Worker. It uses exact full-game negamax/alpha-beta search, a transposition table, and its bundled opening book, not a shallow depth limit or external AI API. Its approximately 1.26MB WASM asset loads only when Four in a Row needs analysis. The coach uses exact column scores to explain drops, blocks, forks, missed wins, and alternatives. Input waits for the position analysis when coaching is enabled; the page, theme control, game selector, and new-round control remain responsive. An engine-load failure offers retry rather than silently weakening Impossible. License attribution ships at `/third-party-licenses.txt`.
+- **Two games:** Play either mark in Tic-tac-toe or choose first or second in Four in a Row. Switching games starts a fresh round and cancels pending AI work.
+- **Move coaching:** Get feedback on wins, blocks, forks, missed opportunities, and better alternatives. The position indicator shows a forced win, draw, or loss under perfect play, not a probability.
+- **Profiles and scores:** Both games share player identity and coach preference but keep separate personal scores, pending sync events, and resets. Guest scores stay local.
+- **Shared rankings:** Each game has Easy, Medium, and Hard leaderboards. A win earns three points and a draw earns one; ties are broken by more wins, fewer losses, then stable player ID. Impossible scores are personal only.
+- **Accessible play:** Keyboard controls, live turn announcements, reduced-motion support, and a light/dark theme that follows system preference until changed.
 
-**Perfect play is not synonymous with unbeatable in Four in a Row:** the first player can force a win. Impossible cannot recover a mathematically lost position as second player against a perfect human; the UI states this explicitly. Tic-tac-toe Impossible is unchanged and remains unbeatable as either mark.
+## Tech Stack
 
-## Run locally
+- **Web:** React, TypeScript, Vite, and vendored `@devin/ds-kit` controls.
+- **Game AI:** Full-depth minimax for Tic-tac-toe; `connect-four-ai-wasm` in a Web Worker for exact Four in a Row analysis.
+- **Server and storage:** Node.js 24, Express, PostgreSQL, or a local JSON file.
 
-Use Node.js 24 and npm 10 or newer.
+### Install and Run Locally
+
+Use Node.js 24 and npm 10 or newer. Leave `DATABASE_URL` unset to use file-backed storage.
 
 ```sh
 npm ci
@@ -24,82 +32,95 @@ npm run build
 npm start
 ```
 
-For frontend development, keep the server above running on port 4173, then in another terminal:
+The server binds to `0.0.0.0:4173` by default. Open [http://localhost:4173](http://localhost:4173) to use the production build and API, or set `PORT` to use a different port.
+
+### Frontend Development
+
+Keep the server above running and open a second terminal:
 
 ```sh
 npm run dev
 ```
 
-The production server listens on `0.0.0.0:4173`. Set `PORT` to change it.
+Vite proxies `/api` to `http://localhost:4173`. Set `API_PROXY_TARGET` if the backend uses a different address.
 
-The Vite dev proxy forwards `/api` to `http://localhost:4173`; set `API_PROXY_TARGET` to change the backend address.
-
-## Difficulties
-
-| Level | Strategy |
-| --- | --- |
-| Easy | Random legal moves. |
-| Medium | Win immediately, block an immediate loss, otherwise play randomly. |
-| Hard | Win or block immediately, otherwise use minimax 85% of the time and a random move 15% of the time. |
-| Impossible | Full-depth minimax (negamax form), with memoization. Always selects an optimal move; cannot lose. |
-
-Impossible evaluates every possible continuation to terminal wins or draws. Its score favors faster wins and delays forced losses. Equal scores prefer the center, corners, then edges. It works as either X or O. With perfect play on both sides, tic-tac-toe is a draw.
-
-## Features
-
-- Play as X or O; X always starts.
-- An optional, instant AI move coach rates every human move, explains wins, blocks, forks, and missed opportunities, identifies a better alternative when available, and explains the opponent’s reply. The on/off preference is saved on this device; turning the coach off does not disable the opponent. Full-depth minimax evaluates the position before each move; your feedback remains visible after the AI replies and clears on a new round or settings change. Projections assume perfect play regardless of opponent difficulty; analysis runs locally without an API key or an external language model.
-- Conversational speech bubbles, move-quality badges, and a position bar inspired by chess coaches. The bar shows a forced win, draw, or forced loss from your perspective, not a probability; it updates after the AI replies, too.
-- Clear turn, thinking, win, loss, and draw states; highlighted winning lines.
-- Restart at any time. Changing difficulty or mark cancels a pending AI turn and starts a fresh round.
-- Named players have separate score totals for every difficulty. Switch profiles on the same browser without mixing scores; switching starts a fresh round. Existing pre-profile scores remain under Guest. Guest play stays local.
-- Shared Easy, Medium, and Hard leaderboards award three points per win and one per draw, with ties decided by wins, then fewer losses, then stable player ID. Impossible has personal scores only and no leaderboard endpoint.
-- Scores update immediately in localStorage and sync completed rounds in the background. Offline rounds queue for retry on reconnect, every 30 seconds, or manually; cached rankings remain visible during outages. Reset my scores clears only that player’s four totals locally and online, without affecting anyone else.
-- Player identity is an anonymous, randomly generated bearer credential saved in this browser, not a password-protected account. Names are public and unique online. Switching browsers or clearing browser data does not recover the profile. Blocked storage still permits play, but the UI reports that identity cannot persist.
-- Keyboard-accessible squares and settings, live turn announcements, and reduced-motion support.
-- Mobile layout, app icons, and home screen metadata. No service worker or offline guarantee.
-
-## Verification
+### Checks
 
 ```sh
 npm test
 npm run build
 ```
 
-Tests explore every human response against Impossible as both marks, check optimal self-play, win/block behavior, legal moves, scoring, invalid input, restarts, and saved score validation.
+Tests cover both games, optimal play, coaching, score reconciliation, legal move validation, API authentication, ranking separation, and file persistence. The build type-checks TypeScript and generates `dist/`.
 
-Tests also exercise coaching, player isolation, legacy migration, concurrent sync reconciliation, HTTP API authentication, legal completed move histories, idempotent retry, ranking separation, personal resets, and file persistence across reopening.
+## Deployment
 
-## Server and persistence
+**Render:** Use a Node.js 24 web service on `main` with build command `npm ci && npm test && npm run build`, start command `npm start`, and health check `/api/health`. Attach a dedicated Render PostgreSQL database in the same region through the service's private `DATABASE_URL`. No AI keys are required.
 
-- `GET /api/health` reports readiness and the active storage driver.
-- `POST /api/players` creates or verifies a player using `{ id, token, name }`.
-- `POST /api/players/:id/events` accepts up to 50 round/reset events with `Authorization: Bearer <player token>`. The server validates complete legal move histories, computes results itself, and counts each event ID once.
-- `GET /api/leaderboard/easy` (or `medium`, `hard`) returns the top 50 players. `impossible` returns 404; a player’s Impossible total is available only through their authenticated sync.
+| Setting | Behavior |
+| --- | --- |
+| `DATABASE_URL` | Selects PostgreSQL when set. Use a database dedicated to this app. |
+| `DATA_FILE` | Overrides `data/leaderboard.json` when `DATABASE_URL` is unset. Use a persistent disk for file storage in a hosted deployment. |
+| `PORT` | HTTP port; defaults to `4173`. |
+| `RENDER` | The server trusts one proxy hop when Render sets this to `true`. |
+| `API_PROXY_TARGET` | Vite development proxy target; not needed for the bundled production server. |
 
-Set `DATABASE_URL` to a **dedicated database for this app**. The server creates its `ttt_players`, `ttt_scores`, `four_scores`, and `ttt_events` tables automatically using parameterized queries and transactions. The additive `four_scores` table shares the existing player identities without rewriting existing tic-tac-toe scores. Do not reuse another project’s database. Player credentials are hashed at rest and omitted from public responses. API requests are rate-limited and request bodies are capped.
+Render's ordinary filesystem is ephemeral. Use PostgreSQL there for durable rankings and check the database plan's expiration policy before relying on a free instance. Do not commit database URLs or stored player data.
 
-Existing clients and events default to tic-tac-toe. Four in a Row score events add `game: "four-in-a-row"`; completed histories contain zero-based column numbers rather than square indices. Reset events target only their game. `GET /api/leaderboard/easy?game=four-in-a-row` selects the new rankings (also `medium` and `hard`); omitted `game` preserves the original API. Player registration and authenticated event responses include `scores` and `fourScores`. Full columns, out-of-range columns, unfinished games, and moves after a win are rejected server-side. UUID event deduplication spans both games.
+## Architecture & Design Decisions
 
-Browser profiles migrate from `tic-tac-toe:players:v1` to `tic-tac-toe:players:v2` on first updated load, preserving identity, old scores, and pending events. Missing Four in a Row scores default to zero. The separate schema key prevents old, still-running tabs from overwriting the new game's saved data. Reload pre-update tabs to see the new game and theme controls.
+### Browser-Based Opponents
 
-This is a one-time snapshot migration: reload **all** pre-update tabs before continuing to play. Later guest rounds or resets made in an old tab remain in the untouched v1 data and are not replayed into v2, because those old events have no timestamps to order them safely against new-tab resets. Named-player totals continue to reconcile with the server. Same-version concurrent guest tabs retain the original whole-profile-save limitation; play one guest tab at a time.
+| Level | Tic-tac-toe | Four in a Row |
+| --- | --- | --- |
+| Easy | Random legal move | Random legal drop |
+| Medium | Win or block immediately; otherwise random | Win or block immediately; otherwise random |
+| Hard | Win or block immediately; otherwise use minimax 85% of the time, random play 15% | Take an immediate win; otherwise use the exact solver 85% of the time, falling back to a block or random drop |
+| Impossible | Always choose an optimal move using full-depth minimax | Always choose an optimal move using the exact solver |
 
-Without `DATABASE_URL`, the server atomically stores scores in `data/leaderboard.json`; override the path with `DATA_FILE`. Keep this file on persistent storage for any deployment without PostgreSQL. Render’s ordinary filesystem is ephemeral, so PostgreSQL is the deployed persistence layer. Free Render PostgreSQL databases expire after 30 days; upgrade or migrate before expiry to retain the shared rankings. Do not commit database URLs or player data.
+Tic-tac-toe Impossible is unbeatable as either mark; perfect play on both sides draws. In Four in a Row, the first player can force a win, so an optimal second player cannot recover against perfect play.
 
-These are casual leaderboards, not cheat-proof competitions: complete legal histories are verified, but gameplay runs in the client and does not prove the identity of a player or that a human played their moves.
+Four in a Row loads the MIT-licensed [WebAssembly solver](https://github.com/benjaminrall/connect-four-ai) only when needed. Exact search runs in a cancellable worker, so other controls remain responsive while coaching waits for the current position. An engine-load failure offers retry rather than silently weakening Impossible. See [third-party licenses](public/third-party-licenses.txt).
 
-## Render deployment
+### Score Sync and Storage
 
-Create a free Node web service with Node 24, build command `npm ci && npm test && npm run build`, start command `npm start`, and health check `/api/health`. Attach a separate Render PostgreSQL database in the same region via the service’s private `DATABASE_URL` environment variable. No AI keys are required. Until the PR is merged, deploy its feature branch; switch the service to `main` after merge.
+- **Local-first scores:** The browser updates scores immediately and queues named-player events for sync on reconnect, every 30 seconds, or on manual retry. Cached rankings remain visible when offline; there is no service worker or guarantee the app itself loads offline.
+- **Browser-bound profiles:** Online names are public and unique. A generated bearer credential identifies the browser profile; it is not a password-based account and cannot be recovered after switching browsers or clearing local data. The server stores only the credential hash. If storage is blocked, play still works but profiles cannot persist.
+- **Server validation:** Express rate-limits API requests and caps request bodies. The server verifies complete legal histories, computes results itself, and counts each event ID once across both games. A legal history does not prove who played or whether a human made the moves; these are casual rankings.
+- **Persistence:** In PostgreSQL mode, the server creates separate `ttt_scores` and `four_scores` tables and shares player and event tables across both games. File mode writes scores atomically. A reset affects only the current player's scores for the selected game.
 
-## Project structure
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | Readiness and active storage driver |
+| `POST /api/players` | Register or verify a player with `{ id, token, name }`; returns `scores` and `fourScores` |
+| `POST /api/players/:id/events` | Sync up to 50 round or reset events with the player bearer token |
+| `GET /api/leaderboard/:level` | Top 50 for `easy`, `medium`, or `hard`; add `?game=four-in-a-row` for that game |
 
-- `src/game.ts`: independent AI, rules, score parsing, and state reducer.
-- `src/main.tsx`: React UI and cancellable AI turn timer.
-- `src/style.css`: responsive showroom-style theme using the bundled Devin controls.
-- `src/players.ts`, `src/records.ts`: per-player state, offline queue, move-history validation, and score reconciliation.
-- `src/leaderboard.tsx`: cached shared rankings and refresh controls.
-- `server.mjs`, `server/`: Express API/static server with transactional Postgres or atomic file storage.
+Omitting `game` selects Tic-tac-toe in events and ranking requests. Four in a Row events use `game: "four-in-a-row"` and zero-based column numbers instead of square indices. Impossible has no public rankings endpoint.
 
-The design uses the bundled `@devin/ds-kit` controls with a custom cream and forest-green game theme. The package is vendored for reproducible installs. Google Fonts are optional; system sans-serif fallbacks work without network access.
+**Upgrading from the original Tic-tac-toe app:** Profiles migrate once from `tic-tac-toe:players:v1` to `tic-tac-toe:players:v2`, preserving identity, scores, and queued events. Reload all old tabs before playing: later guest rounds and resets in an old tab are not replayed. Named-player totals still reconcile through the server. Use one guest tab at a time to avoid concurrent local saves overwriting each other.
+
+## Current Status
+
+Both games are playable on `main`, with browser-local AI and separate leaderboards.
+
+Completed:
+
+- Four difficulty levels and an optional coach in both games.
+- Browser profiles, queued score sync, public rankings, and file or PostgreSQL storage.
+
+Next Steps:
+
+- No release milestone is specified in the repository.
+
+## Future Improvements
+
+- Possible extensions include recoverable profiles and conflict-safe score saves across guest tabs.
+
+## Why This Project Exists
+
+Short games make it easy to experiment with a tactic and try again. Keeping analysis in the browser makes move-by-move feedback available without an AI subscription, while optional score sync adds a friendly reason to improve.
+
+## Author
+
+Originally built by [Hash-Noone](https://github.com/Hash-Noone), with contributions from Ikpe Moses Agiga.
